@@ -8,6 +8,9 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.UnsupportedFlavorException;
+import javax.swing.TransferHandler;
 import java.awt.Insets;
 import java.io.File;
 import java.io.IOException;
@@ -101,7 +104,7 @@ public class MainWindow extends JFrame {
 		JPanel leftPanel = new JPanel(new GridBagLayout());
 		JPanel rightPanel = new JPanel(new GridBagLayout());
 
-		JLabel leftPanelName = new JLabel("Input song");
+		JLabel leftPanelName = new JLabel("Input song (drag a MIDI file here)");
 		songPanel = new OpenSongPanel();
 		JButton openMidiButton = new JButton("Open...");
 		exportBtn = new JButton("Export...");
@@ -218,6 +221,7 @@ public class MainWindow extends JFrame {
 				}
 			});
 		});
+		getRootPane().setTransferHandler(new MidiDropHandler());
 		exportBtn.setFont(this.getFont());
 		exportBtn.addActionListener((e)->{
 			exportMidiDialog();
@@ -228,6 +232,47 @@ public class MainWindow extends JFrame {
 		printerPanel.setFont(this.getFont());
 	}
 	
+	/** Opens a MIDI file dropped on the window. */
+	private final class MidiDropHandler extends TransferHandler {
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		public boolean canImport(TransferSupport support) {
+			return support.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+		}
+
+		@Override
+		public boolean importData(TransferSupport support) {
+			if (!canImport(support)) return false;
+			try {
+				List<?> files = (List<?>) support.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
+				for (Object o : files) {
+					File f = (File) o;
+					if (isMidi(f)) {
+						// open after the drop has finished, so Windows is not kept waiting
+						SwingUtilities.invokeLater(() -> importMidi(f));
+						return true;
+					}
+				}
+				SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(MainWindow.this,
+						"Drop a MIDI file (.mid or .midi).", "Midi23D", JOptionPane.INFORMATION_MESSAGE));
+			} catch (UnsupportedFlavorException | IOException e) {
+				e.printStackTrace();
+			}
+			return false;
+		}
+	}
+
+	private static boolean isMidi(File f) {
+		String name = f.getName().toLowerCase(java.util.Locale.ROOT);
+		return name.endsWith(".mid") || name.endsWith(".midi");
+	}
+
+	/** Opens a file given on the command line (a MIDI file dropped on the program's icon). */
+	public void openFile(File f) {
+		if (f.isFile() && isMidi(f)) importMidi(f);
+	}
+
 	private synchronized void importMidi(File f) {
 		try {
 			String ext = FilenameUtils.getExtension(f.toString());

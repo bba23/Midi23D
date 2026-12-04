@@ -26,7 +26,7 @@ done
 
 MAVEN=https://repo1.maven.org/maven2
 LIBS=(
-	"com/formdev/flatlaf/3.4.1/flatlaf-3.4.1.jar"
+	"com/formdev/flatlaf/3.7.1/flatlaf-3.7.1.jar"
 	"com/googlecode/soundlibs/jlayer/1.0.1.4/jlayer-1.0.1.4.jar"
 	"com/github/wendykierp/JTransforms/3.1/JTransforms-3.1-with-dependencies.jar"
 )

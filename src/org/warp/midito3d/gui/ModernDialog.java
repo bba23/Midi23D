@@ -1,148 +1,62 @@
 package org.warp.midito3d.gui;
 
-import java.awt.FileDialog;
 import java.io.File;
 
-import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import javax.swing.filechooser.FileFilter;
+
+import com.formdev.flatlaf.util.SystemFileChooser;
 
 /**
- * Modern dialog
- * @version 1.0.0
+ * Open / save dialog: the operating system's own one (Windows Explorer on Windows).
  * @author Andrea Cavalli
- *
  */
 public class ModernDialog {
 
-	private boolean awtChooser;
-	private JFileChooser jchooser;
-	private ModernExtensionFilter[] awtChooserFilters;
-	private String awtChooserTitle;
-	private String defaultFileName;
+	private final SystemFileChooser chooser = new SystemFileChooser();
 
-	public ModernDialog() {
-		try {
-			awtChooser = true;
-		} catch (Throwable ex) {
-			jchooser = new JFileChooser();
-		}
-	}
-	
 	public static void runLater(Runnable r) {
 		SwingUtilities.invokeLater(r);
 	}
-	
+
 	/** File name proposed in the save dialog. */
 	public void setDefaultFileName(String name) {
-		defaultFileName = name;
-		if (jchooser != null) jchooser.setSelectedFile(new File(name));
+		chooser.setSelectedFile(new File(name));
 	}
 
 	public void setTitle(String text) {
-		if (awtChooser) {
-			awtChooserTitle = text;
-		} else {
-			jchooser.setDialogTitle(text);
-		}
-	}
-	
-	public void setExtensions(final ModernExtensionFilter... filters) {
-		if (awtChooser) {
-			awtChooserFilters = filters;
-		} else {
-			jchooser.setFileFilter(new FileFilter() {
-
-				@Override
-				public String getDescription() {
-					return filters[0].name;
-				}
-
-				@Override
-				public boolean accept(File file) {
-					if (file.isDirectory()) {
-						return true;
-					} else {
-						String path = file.getAbsolutePath().toLowerCase();
-						for (int j = 0; j < filters.length; j++) {
-							for (int i = 0, n = filters[j].filters.length; i < n; i++) {
-								String extension = filters[j].filters[i].substring(2);
-								if ((path.endsWith(extension) && (path.charAt(path.length()
-										- extension.length() - 1)) == '.')) {
-									return true;
-								}
-							}
-						}
-					}
-					return false;
-				}
-			});
-		}
+		chooser.setDialogTitle(text);
 	}
 
-	private FileDialog createAwtChooser(JFrame parent, boolean load) {
-		FileDialog awtChooser = new java.awt.FileDialog(parent, awtChooserTitle, load ? FileDialog.LOAD : FileDialog.SAVE);
-		awtChooser.setMultipleMode(false);
-		if (defaultFileName != null) awtChooser.setFile(defaultFileName);
-		awtChooser.setFilenameFilter((dir, name) -> {
-			for (ModernExtensionFilter filter : awtChooserFilters) {
-				for (int i = 0, n = filter.filters.length; i < n; i++) {
-					String extension = filter.filters[i].substring(2);
-					if ((name.endsWith(extension) && (name.charAt(name.length() - extension.length() - 1)) == '.')) {
-						return true;
-					}
-				}
+	public void setExtensions(ModernExtensionFilter... filters) {
+		chooser.resetChoosableFileFilters();
+		chooser.setAcceptAllFileFilterUsed(false);
+		boolean all = false;
+		for (ModernExtensionFilter filter : filters) {
+			if (filter.filters[0].equals("*.*")) {
+				all = true;
+				continue;
 			}
-			return false;
-		});
-		return awtChooser;
+			String[] extensions = new String[filter.filters.length];
+			for (int i = 0; i < extensions.length; i++) extensions[i] = filter.filters[i].substring(2);
+			chooser.addChoosableFileFilter(new SystemFileChooser.FileNameExtensionFilter(filter.name, extensions));
+		}
+		if (all) chooser.setAcceptAllFileFilterUsed(true);
 	}
-	
+
 	public File show(JFrame parent) {
-		if (awtChooser) {
-			FileDialog awtChooser = createAwtChooser(parent, true);
-			awtChooser.setLocationRelativeTo(null);
-			awtChooser.setVisible(true);
-			File[] result = awtChooser.getFiles();
-			if (result.length == 0) {
-				return null;
-			} else {
-				return result[0];
-			}
-		} else {
-			if (jchooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
-				return jchooser.getSelectedFile();
-			} else {
-				return null;
-			}
-		}
+		return chooser.showOpenDialog(parent) == SystemFileChooser.APPROVE_OPTION ? chooser.getSelectedFile() : null;
 	}
 
 	public File showSaveDialog(JFrame parent) {
-		if (awtChooser) {
-			FileDialog awtChooser = createAwtChooser(parent, false);
-			awtChooser.setVisible(true);
-			File[] result = awtChooser.getFiles();
-			if (result.length == 0) {
-				return null;
-			} else {
-				return result[0];
-			}
-		} else {
-			if (jchooser.showSaveDialog(parent) == JFileChooser.APPROVE_OPTION) {
-				return jchooser.getSelectedFile();
-			} else {
-				return null;
-			}
-		}
+		return chooser.showSaveDialog(parent) == SystemFileChooser.APPROVE_OPTION ? chooser.getSelectedFile() : null;
 	}
-	
+
 	public static class ModernExtensionFilter {
 		public String[] filters;
 		public String name;
-		
-		public ModernExtensionFilter(String name, String... filters){
+
+		public ModernExtensionFilter(String name, String... filters) {
 			this.filters = filters;
 			this.name = name;
 		}

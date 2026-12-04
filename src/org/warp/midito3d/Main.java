@@ -19,7 +19,11 @@ public class Main {
 		    	e.printStackTrace();
 		       // handle exception
 		    }
-			new MainWindow().execute();
+			MainWindow window = new MainWindow();
+			window.execute();
+			if (args.length == 1) {
+				javax.swing.SwingUtilities.invokeLater(() -> window.openFile(new java.io.File(args[0])));
+			}
 		} else {
 			CommandLineManager.execute(args);
 		}
