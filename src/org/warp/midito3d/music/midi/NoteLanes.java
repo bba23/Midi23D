@@ -11,8 +11,8 @@ import javax.sound.midi.Track;
 
 /**
  * Distributes the notes of a MIDI song over the motors. Overlapping notes are all taken into account:
- * the highest ones sound, a note stays on its motor while it lasts, and a note repeated on the same
- * pitch is separated from the previous one by a short silence.
+ * the highest ones sound, a note stays on its motor while it lasts, an idle motor doubles the other
+ * one, and a note repeated on the same pitch is separated from the previous one by a short silence.
  */
 final class NoteLanes {
 
@@ -43,22 +43,14 @@ final class NoteLanes {
 		starts.keySet().forEach(k -> boundaries.put(k, true));
 		ends.keySet().forEach(k -> boundaries.put(k, true));
 
-		// a song that never has two notes at once is played by all motors together (louder)
-		boolean single = true;
-		int sounding = 0;
-		for (long tick : boundaries.keySet()) {
-			if (ends.containsKey(tick)) sounding -= ends.get(tick).size();
-			if (starts.containsKey(tick)) sounding += starts.get(tick).size();
-			if (sounding > 1) single = false;
-		}
-
 		double secondsPerTick = sequence.getMicrosecondLength() / 1000000d / Math.max(1, sequence.getTickLength());
 		long gap = Math.max(1, Math.round(REPEAT_GAP_SECONDS / secondsPerTick));
 
 		List<DoubleSequence> lanes = new ArrayList<>();
 		for (int i = 0; i < motors; i++) lanes.add(new DoubleSequence());
 		List<Tone> active = new ArrayList<>();
-		Tone[] playing = new Tone[motors];
+		Tone[] playing = new Tone[motors]; // notes assigned to each motor
+		Tone[] sounding = new Tone[motors]; // what each motor plays, doubled notes included
 		long[] since = new long[motors];
 
 		for (long tick : boundaries.keySet()) {
@@ -88,12 +80,14 @@ final class NoteLanes {
 			for (int i = 0; i < motors; i++) {
 				if (next[i] == null && !chosen.isEmpty()) next[i] = chosen.remove(0);
 			}
-			if (single) {
-				for (int i = 1; i < motors; i++) next[i] = next[0];
+			// an idle motor doubles a note of the other one: two motors are louder than one
+			Tone[] heard = next.clone();
+			for (int i = 0; i < motors; i++) {
+				for (int j = 0; heard[i] == null && j < motors; j++) heard[i] = next[j];
 			}
 
 			for (int i = 0; i < motors; i++) {
-				Tone old = playing[i], now = next[i];
+				Tone old = sounding[i], now = heard[i];
 				if (now != null && old != null && now != old && now.pitch == old.pitch && now.start == tick) {
 					// struck again: a short silence, never more than half of the previous note
 					long silence = Math.min(gap, (tick - since[i]) / 2);
@@ -101,7 +95,8 @@ final class NoteLanes {
 				}
 				lanes.get(i).putEvent(tick, now == null ? 0 : hertz(now.pitch));
 				if (now != old) since[i] = tick;
-				playing[i] = now;
+				sounding[i] = now;
+				playing[i] = next[i];
 			}
 		}
 		return lanes;
