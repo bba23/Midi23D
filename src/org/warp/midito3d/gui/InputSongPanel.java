@@ -148,6 +148,14 @@ public class InputSongPanel extends SongPanel {
 		description.setForeground(Color.DARK_GRAY);
 	}
 	
+	public double getSongSpeed() {
+		return ((Number) speedAdj.getValue()).doubleValue();
+	}
+
+	public double getToneMultiplier() {
+		return ((Number) toneAdj.getValue()).doubleValue();
+	}
+
 	/** Updates the song speed spinner (and the song). */
 	public void setSongSpeed(double speed) {
 		speedAdj.setValue(speed);

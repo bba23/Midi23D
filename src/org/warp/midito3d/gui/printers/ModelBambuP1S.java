@@ -16,6 +16,8 @@ public class ModelBambuP1S implements PrinterModel {
 	public final PrinterBambuP1S.Config config = new PrinterBambuP1S.Config();
 	/** Last saved calibration result, shown in the P1S panel (empty = not calibrated yet). */
 	public String calibrationStatus = "";
+	/** Last used song settings, proposed again for the next song. */
+	public double songSpeed = DEFAULT_SONG_SPEED, toneMultiplier = DEFAULT_TONE_MULTIPLIER;
 
 	@Override
 	public int getMotorsCount() {
@@ -54,6 +56,8 @@ public class ModelBambuP1S implements PrinterModel {
 		motors[0].ppi = StandardPrinters.BAMBU_P1S_DEFAULT_STEPS_PER_MM;
 		motors[1].ppi = StandardPrinters.BAMBU_P1S_DEFAULT_STEPS_PER_MM;
 		config.resetToDefaults();
+		songSpeed = DEFAULT_SONG_SPEED;
+		toneMultiplier = DEFAULT_TONE_MULTIPLIER;
 	}
 
 	@Override
@@ -64,12 +68,12 @@ public class ModelBambuP1S implements PrinterModel {
 
 	@Override
 	public double getDefaultSongSpeed() {
-		return DEFAULT_SONG_SPEED;
+		return songSpeed;
 	}
 
 	@Override
 	public double getDefaultToneMultiplier() {
-		return DEFAULT_TONE_MULTIPLIER;
+		return toneMultiplier;
 	}
 
 	@Override

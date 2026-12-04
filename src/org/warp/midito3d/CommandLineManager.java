@@ -134,8 +134,8 @@ public class CommandLineManager {
 					Music music = MidiParser.loadFrom(args[1], false);
 					music.setSpeedMultiplier(Double.parseDouble(arg(args, 3, "0.5")));
 					music.setToneMultiplier(Float.parseFloat(arg(args, 4, "1")));
-					double spmA = Double.parseDouble(arg(args, 5, "80"));
-					double spmB = Double.parseDouble(arg(args, 6, "80"));
+					double spmA = Double.parseDouble(arg(args, 5, "5"));
+					double spmB = Double.parseDouble(arg(args, 6, "5"));
 					PrinterBambuP1S.Config cfg = configFromArgs(args, 7);
 					PrinterBambuP1S printer = new PrinterBambuP1S(new Motor(spmA), new Motor(spmB), cfg);
 					File out = new File(args[2]);
@@ -152,8 +152,8 @@ public class CommandLineManager {
 				}
 				case "--p1s-calibration": {
 					if (args.length < 2) { usage(); return 2; }
-					double spmA = Double.parseDouble(arg(args, 2, "80"));
-					double spmB = Double.parseDouble(arg(args, 3, "80"));
+					double spmA = Double.parseDouble(arg(args, 2, "5"));
+					double spmB = Double.parseDouble(arg(args, 3, "5"));
 					PrinterBambuP1S.Config cfg = new PrinterBambuP1S.Config();
 					File out = new File(args[1]);
 					P1SCalibration.write(new PrinterBambuP1S(new Motor(spmA), new Motor(spmB), cfg), new GCodeOutput(out));
@@ -161,8 +161,8 @@ public class CommandLineManager {
 				}
 				case "--p1s-loudness-test": {
 					if (args.length < 2) { usage(); return 2; }
-					double spmA = Double.parseDouble(arg(args, 2, "80"));
-					double spmB = Double.parseDouble(arg(args, 3, "80"));
+					double spmA = Double.parseDouble(arg(args, 2, "5"));
+					double spmB = Double.parseDouble(arg(args, 3, "5"));
 					PrinterBambuP1S.Config cfg = new PrinterBambuP1S.Config();
 					File out = new File(args[1]);
 					P1SCalibration.writeLoudnessTest(spmA, spmB, cfg, new GCodeOutput(out));
@@ -170,8 +170,8 @@ public class CommandLineManager {
 				}
 				case "--validate-p1s": {
 					if (args.length < 2) { usage(); return 2; }
-					double spmA = Double.parseDouble(arg(args, 2, "80"));
-					double spmB = Double.parseDouble(arg(args, 3, "80"));
+					double spmA = Double.parseDouble(arg(args, 2, "5"));
+					double spmB = Double.parseDouble(arg(args, 3, "5"));
 					return printValidation(P1SGCodeValidator.validate(new File(args[1]), configFromArgs(args, 4), spmA, spmB));
 				}
 				default:

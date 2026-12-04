@@ -205,6 +205,12 @@ public class MainWindow extends JFrame {
 		this.pack();
 		
 		this.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+		addWindowListener(new java.awt.event.WindowAdapter() {
+			@Override
+			public void windowClosing(java.awt.event.WindowEvent e) {
+				saveSettings();
+			}
+		});
 		this.setFont(new Font("Segoe UI", Font.PLAIN, 12));
 		leftPanel.setFont(this.getFont());
 		leftPanelName.setFont(this.getFont());
@@ -462,7 +468,26 @@ public class MainWindow extends JFrame {
 		analysisTimer.restart();
 	}
 
+	/** Remembers the printer model and the P1S settings for the next start. */
+	private void saveSettings() {
+		if (printerModel == null) return;
+		try {
+			P1SSettingsStore.saveLastModel(printerModel.toString());
+			if (printerModel instanceof ModelBambuP1S) {
+				ModelBambuP1S model = (ModelBambuP1S) printerModel;
+				if (songPanel instanceof InputSongPanel) {
+					model.songSpeed = ((InputSongPanel) songPanel).getSongSpeed();
+					model.toneMultiplier = ((InputSongPanel) songPanel).getToneMultiplier();
+				}
+				P1SSettingsStore.save(model, model.calibrationStatus);
+			}
+		} catch (IOException e) {
+			e.printStackTrace();
+		}
+	}
+
 	private void runAnalysis() {
+		saveSettings();
 		if (!(printerModel instanceof ModelBambuP1S) || music == null) return;
 		final ModelBambuP1S model = (ModelBambuP1S) printerModel;
 		final int generation = ++analysisGeneration;
@@ -572,6 +597,7 @@ public class MainWindow extends JFrame {
 	}
 	
 	private synchronized void exportMidi(File output) {
+		saveSettings();
 		final Printer p;
 		try {
 			p = printerModel.createPrinterObject(printerModelArea);

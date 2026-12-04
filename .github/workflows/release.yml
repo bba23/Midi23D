@@ -43,7 +43,7 @@ jobs:
           body: |
             Midi23D with **Bambu Lab P1S (CoreXY)** support: choose which MIDI tracks to play, hear a play test on your computer, and optional clear notes.
 
-            **P1S setting:** set motor A and motor B to **5** (the app still starts at 80, which plays very faintly). Do not use the calibration wizard: it follows an older method. The value 5 was measured on one printer.
+            **P1S setting:** motor A and motor B default to **5** (measured on one printer). The app remembers your settings. The calibration wizard follows an older method and is not needed.
 
             **Downloads**
             - `Midi23D-windows.zip` – unzip it and double-click `Midi23D-windows\Midi23D.exe` (Java is included).

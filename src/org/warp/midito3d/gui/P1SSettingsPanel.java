@@ -102,7 +102,7 @@ public class P1SSettingsPanel extends JPanel {
 		JPanel buttons = new JPanel(new GridBagLayout());
 		buttons.setBackground(Color.white);
 		JButton reset = new JButton("P1S defaults");
-		reset.setToolTipText("Restore 80 steps/mm, 28-228 mm boundaries, song speed 0.5, tone 1");
+		reset.setToolTipText("Restore 5 steps/mm, 28-228 mm boundaries, song speed 0.5, tone 1");
 		reset.addActionListener(e -> resetDefaults());
 		JButton calibration = new JButton("Calibration wizard...");
 		calibration.setToolTipText("Step-by-step motor calibration: creates the test file, explains how to measure it, calculates and saves the values");
@@ -183,7 +183,7 @@ public class P1SSettingsPanel extends JPanel {
 		if (note == null || model == null) return;
 		String status = model.calibrationStatus;
 		note.setText("<html>" + (status == null || status.isEmpty()
-				? "Motors not calibrated yet: 80 steps/mm and 28-228 mm are initial values. Use the Calibration wizard."
+				? "5 steps/mm was measured on a P1S: motor pitch = belt speed x 5."
 				: escape(status)) + " Generated files are never sent to the printer.</html>");
 	}
 

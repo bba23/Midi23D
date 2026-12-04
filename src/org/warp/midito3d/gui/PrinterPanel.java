@@ -222,7 +222,13 @@ public class PrinterPanel extends JPanel {
 				}
 			}   
 		});
-		modeList.setSelectedIndex(2);
+		// start with the model used last time, the P1S the first time
+		String last = P1SSettingsStore.lastModel();
+		int selected = modeList.getItemCount() - 1;
+		for (int i = 0; i < modeList.getItemCount(); i++) {
+			if (modeList.getItemAt(i).toString().equals(last)) selected = i;
+		}
+		modeList.setSelectedIndex(selected);
 	}
 	
 	private static ModelBambuP1S createP1SModel() {

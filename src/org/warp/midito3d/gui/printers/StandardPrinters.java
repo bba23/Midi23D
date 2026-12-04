@@ -10,5 +10,5 @@ public class StandardPrinters {
 	 * Bambu Lab P1S: firmware X/Y steps/mm, applied to CoreXY motors A and B.
 	 * 80 is an initial value, not a confirmed specification: calibrate it with the calibration G-code.
 	 */
-	public static final int BAMBU_P1S_DEFAULT_STEPS_PER_MM = 80;
+	public static final int BAMBU_P1S_DEFAULT_STEPS_PER_MM = 5;
 }
