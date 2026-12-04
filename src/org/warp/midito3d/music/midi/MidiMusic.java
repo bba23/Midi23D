@@ -101,7 +101,13 @@ class MidiMusic implements Music, PartSelectable, ParserListener, ParserProgress
 		currentTime = 0L;
 		currentTick = -1;
 		this.doneEvent = doneEvent;
-		parser.parse(sequence);
+		// all notes are read directly, so that overlapping and repeated notes are not lost
+		this.frequencySequences = NoteLanes.build(sequence, channelsCount);
+		this.currentNotes = new MidiNote[channelsCount];
+		for (int i = 0; i < channelsCount; i++) {
+			currentNotes[i] = new MidiNote(frequencySequences.get(i).getComputedValueAt(0), 60d, 0);
+		}
+		if (doneEvent != null) doneEvent.done();
 	}
 
 	public int getChannelsCount() {
