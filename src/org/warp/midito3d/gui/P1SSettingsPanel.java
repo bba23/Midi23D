@@ -39,6 +39,7 @@ public class P1SSettingsPanel extends JPanel {
 	private final JSpinner minX, maxX, minY, maxY, zClearance, acceleration, maxSpeed;
 	private final JLabel areaLabel;
 	private final JCheckBox loudMode;
+	private final JCheckBox clearNotes;
 	private final JLabel durationLabel;
 	private final JLabel validationLabel;
 	private JLabel note;
@@ -82,6 +83,15 @@ public class P1SSettingsPanel extends JPanel {
 			model.config.loudMode = loudMode.isSelected();
 		});
 		addWide(row++, loudMode);
+		clearNotes = new JCheckBox("Clear notes (short gap between notes)", false);
+		clearNotes.setOpaque(false);
+		clearNotes.setToolTipText("Adds a 25 ms silence between back-to-back notes. The song length does not change.");
+		clearNotes.addActionListener(e -> {
+			if (loading || model == null) return;
+			model.config.clearNotes = clearNotes.isSelected();
+			MainWindow.INSTANCE.requestAnalysis();
+		});
+		addWide(row++, clearNotes);
 
 		durationLabel = new JLabel("Open a song to estimate the playback duration");
 		durationLabel.setFont(durationLabel.getFont().deriveFont(Font.BOLD));
@@ -189,6 +199,7 @@ public class P1SSettingsPanel extends JPanel {
 			acceleration.setValue(model.config.acceleration);
 			maxSpeed.setValue(model.config.maxSpeed);
 			loudMode.setSelected(model.config.loudMode);
+			clearNotes.setSelected(model.config.clearNotes);
 		} finally {
 			loading = false;
 		}

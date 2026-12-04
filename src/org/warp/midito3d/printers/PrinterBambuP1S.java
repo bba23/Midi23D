@@ -57,6 +57,8 @@ public class PrinterBambuP1S implements Printer {
 		 * leaves it lowered) and turn off the motor "cog noise reduction".
 		 */
 		public boolean loudMode = true;
+		/** Clear notes: a short silence between back-to-back notes, taken out of the second note. */
+		public boolean clearNotes = false;
 
 		public Config copy() {
 			Config c = new Config();
@@ -65,6 +67,7 @@ public class PrinterBambuP1S implements Printer {
 			c.maxSpeed = maxSpeed; c.travelSpeed = travelSpeed;
 			c.minSegment = minSegment;
 			c.loudMode = loudMode;
+			c.clearNotes = clearNotes;
 			return c;
 		}
 
@@ -75,6 +78,7 @@ public class PrinterBambuP1S implements Printer {
 			maxSpeed = d.maxSpeed; travelSpeed = d.travelSpeed;
 			minSegment = d.minSegment;
 			loudMode = d.loudMode;
+			clearNotes = d.clearNotes;
 		}
 
 		/** @return configuration problems; empty when the configuration is usable */
@@ -135,6 +139,7 @@ public class PrinterBambuP1S implements Printer {
 	private double elapsed = 0;
 	private int lastPercent = -1;
 	private int lastRemaining = -1;
+	private boolean lastWasNote = false;
 
 	/**
 	 * @param motorA belt motor A. Its steps/mm is the firmware X steps/mm.
@@ -189,6 +194,7 @@ public class PrinterBambuP1S implements Printer {
 		x = centerX();
 		y = centerY();
 		elapsed = 0;
+		lastWasNote = false;
 		lastPercent = 0;
 		lastRemaining = remainingMinutes();
 		po.writeLine("; HEADER_BLOCK_START");
@@ -230,6 +236,7 @@ public class PrinterBambuP1S implements Printer {
 		if (time <= 0) {
 			return;
 		}
+		lastWasNote = false;
 		long ms = Math.round(time * 1000d);
 		if (ms > 0) {
 			po.writeLine("G4 P" + ms);
@@ -261,6 +268,12 @@ public class PrinterBambuP1S implements Printer {
 				sB /= 2d;
 			}
 			report.foldedNotes++;
+		}
+
+		// very short notes get no gap, so that they do not disappear
+		if (config.clearNotes && lastWasNote && time >= 0.060) {
+			wait(po, 0.025);
+			time -= 0.025;
 		}
 
 		double remaining = time;
@@ -304,6 +317,7 @@ public class PrinterBambuP1S implements Printer {
 			emitMove(po, x + vx * dt, y + vy * dt, dt);
 			remaining -= dt;
 		}
+		lastWasNote = true;
 	}
 
 	/** X/Y current back to the value used by Bambu's own start G-code, motor noise reduction off. */
