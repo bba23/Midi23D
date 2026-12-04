@@ -31,10 +31,13 @@ import org.jfugue.Voice;
 import org.warp.midito3d.music.DoneListener;
 import org.warp.midito3d.music.Music;
 import org.warp.midito3d.music.Note;
+import org.warp.midito3d.music.PartSelectable;
 
-class MidiMusic implements Music, ParserListener, ParserProgressListener {
+class MidiMusic implements Music, PartSelectable, ParserListener, ParserProgressListener {
 	
-	private final Sequence sequence;
+	private final Sequence original;
+	private Sequence sequence;
+	private volatile java.util.Set<String> selectedParts;
 	private MidiParser parser;
 	private List<DoubleSequence> frequencySequences;
 	private DoubleSequence tempoSequence;
@@ -59,7 +62,26 @@ class MidiMusic implements Music, ParserListener, ParserProgressListener {
     MidiMusic(Sequence sequence, boolean debug){
     	setDebugOutput(debug);
 		this.parser = new org.jfugue.MidiParser();
+		this.original = sequence;
 		this.sequence = sequence;
+		this.selectedParts = new java.util.LinkedHashSet<>();
+		for (Part part : getParts()) selectedParts.add(part.id);
+	}
+
+	@Override
+	public List<Part> getParts() {
+		return MidiParts.list(original);
+	}
+
+	@Override
+	public java.util.Set<String> getSelectedParts() {
+		return new java.util.LinkedHashSet<>(selectedParts);
+	}
+
+	@Override
+	public void selectParts(java.util.Set<String> ids) {
+		selectedParts = new java.util.LinkedHashSet<>(ids);
+		sequence = MidiParts.filter(original, selectedParts);
 	}
 	
 	@Override
@@ -109,9 +131,13 @@ class MidiMusic implements Music, ParserListener, ParserProgressListener {
 					currentTempo = DEFAULT_TEMPO;
 				}
 				if (initialTempo != currentTempo) changed = true;
+				// advance every sequence exactly once per tick, also when two motors share one part
+				double[] values = new double[Math.min(channelsCount, frequencySequences.size())];
+				for (int ch = 0; ch < values.length; ch++) {
+					values[ch] = frequencySequences.get(ch).getNextTick();
+				}
 				for (int i = 0; i < channelsCount; i++) {
-					int ch = i % frequencySequences.size();
-					double freq = frequencySequences.get(ch).getNextTick();
+					double freq = values[i % values.length];
 					if (currentSituation[i] == null || currentSituation[i].getFrequency() != freq) {
 						currentSituation[i] = new MidiNote(freq, 60d, currentTick);
 						changed = true;
@@ -224,6 +250,7 @@ class MidiMusic implements Music, ParserListener, ParserProgressListener {
 	
 	private void compressChannels() {
 		removeUnusedChannels();
+		if (frequencySequences.isEmpty()) frequencySequences.add(new DoubleSequence()); // nothing playable: silence
 		int finalChannels = channelsCount;
 		int initialChannels = frequencySequences.size();
 		

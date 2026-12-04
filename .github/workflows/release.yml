@@ -41,7 +41,9 @@ jobs:
             dist/Midi23D.jar
             dist/Midi23D-windows.zip
           body: |
-            Midi23D with **Bambu Lab P1S (CoreXY)** support, a 440 Hz motor calibration wizard and a loudness test.
+            Midi23D with **Bambu Lab P1S (CoreXY)** support: choose which MIDI tracks to play, hear a play test on your computer, and optional clear notes.
+
+            **P1S setting:** set motor A and motor B to **5** (the app still starts at 80, which plays very faintly). Do not use the calibration wizard: it follows an older method. The value 5 was measured on one printer.
 
             **Downloads**
             - `Midi23D-windows.zip` – unzip it and double-click `Midi23D-windows\Midi23D.exe` (Java is included).
@@ -49,4 +51,4 @@ jobs:
 
             Step-by-step guide with screenshots: [docs/TUTORIAL.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/TUTORIAL.md)
 
-            Midi23D never sends anything to the printer: you copy and start the G-code yourself. The P1S timings and steps/mm defaults are starting values – run the calibration wizard once.
+            Midi23D never sends anything to the printer: you copy and start the G-code yourself.

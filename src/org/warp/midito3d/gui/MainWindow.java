@@ -14,7 +14,17 @@ import java.io.IOException;
 import javax.imageio.ImageIO;
 import javax.sound.midi.InvalidMidiDataException;
 import javax.sound.sampled.UnsupportedAudioFileException;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.LineEvent;
+import javax.swing.JCheckBox;
+import javax.swing.JScrollPane;
+import org.warp.midito3d.music.PartSelectable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.swing.JFrame;
@@ -56,6 +66,10 @@ public class MainWindow extends JFrame {
 	public Music music;
 	public JButton exportBtn;
 	P1SSettingsPanel p1sPanel;
+	private final JButton tracksBtn = new JButton("Tracks...");
+	private final JButton previewBtn = new JButton("Play test");
+	private javax.sound.sampled.Clip previewClip;
+	private volatile int previewGeneration = 0;
 	private JPanel mainPanel;
 
 	/** Every generation (estimate or export) runs here, one at a time: the song object is not thread safe. */
@@ -143,6 +157,23 @@ public class MainWindow extends JFrame {
 		c.gridwidth = 1;
 		leftPanel.add(exportBtn, c);
 
+		JPanel songButtons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+		songButtons.setBackground(Color.white);
+		songButtons.add(tracksBtn);
+		songButtons.add(javax.swing.Box.createHorizontalStrut(10));
+		songButtons.add(previewBtn);
+		c.fill = GridBagConstraints.HORIZONTAL;
+		c.insets = new Insets(0,5,5,3);
+		c.gridx = 0;
+		c.gridy = 3;
+		c.gridwidth = 2;
+		leftPanel.add(songButtons, c);
+		tracksBtn.setVisible(false);
+		previewBtn.setVisible(false);
+		tracksBtn.addActionListener(e -> chooseTracks());
+		previewBtn.setToolTipText("Play the chosen tracks on this computer, as the printer would (imitated sound)");
+		previewBtn.addActionListener(e -> togglePreview());
+
 		c.insets = new Insets(5,2,2,5);
 		c.fill = GridBagConstraints.BOTH;
 		c.weightx = 0;
@@ -215,7 +246,10 @@ public class MainWindow extends JFrame {
 			if (mus == null) {
 				throw new java.lang.UnsupportedOperationException();
 			}
+			stopPreview();
 			this.music = mus;
+			tracksBtn.setVisible(mus instanceof PartSelectable);
+			previewBtn.setVisible(true);
 			Container parent = songPanel.getParent();
 			parent.remove(songPanel);
 			songPanel = new InputSongPanel(f, mus, printerModel.getDefaultSongSpeed(), printerModel.getDefaultToneMultiplier());
@@ -239,6 +273,106 @@ public class MainWindow extends JFrame {
 			e.printStackTrace();
 			JOptionPane.showMessageDialog(this, "Cannot open " + f.getName() + ":\n" + e, "Midi23D", JOptionPane.ERROR_MESSAGE);
 		}
+	}
+
+	private void chooseTracks() {
+		if (!(music instanceof PartSelectable)) return;
+		stopPreview();
+		final PartSelectable song = (PartSelectable) music;
+		Set<String> selected = song.getSelectedParts();
+		JPanel list = new JPanel(new GridLayout(0, 1));
+		Map<String, JCheckBox> boxes = new LinkedHashMap<>();
+		for (PartSelectable.Part part : song.getParts()) {
+			JCheckBox box = new JCheckBox(part.label, selected.contains(part.id));
+			boxes.put(part.id, box);
+			list.add(box);
+		}
+		JScrollPane scroll = new JScrollPane(list);
+		scroll.setPreferredSize(new Dimension(480, Math.min(320, 28 * boxes.size() + 10)));
+		Object[] content = {"Tick the tracks to play. The P1S has 2 motors: when more notes sound at once, the higher ones win.", scroll};
+		if (JOptionPane.showConfirmDialog(this, content, "Tracks", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+		Set<String> chosen = new LinkedHashSet<>();
+		boxes.forEach((id, box) -> {
+			if (box.isSelected()) chosen.add(id);
+		});
+		if (chosen.isEmpty()) {
+			JOptionPane.showMessageDialog(this, "Tick at least one track.", "Tracks", JOptionPane.WARNING_MESSAGE);
+			return;
+		}
+		worker.submit(() -> song.selectParts(chosen));
+		requestAnalysis();
+	}
+
+	private void togglePreview() {
+		if (!previewBtn.getText().equals("Play test")) {
+			stopPreview();
+			return;
+		}
+		if (!(printerModel instanceof ModelBambuP1S)) {
+			JOptionPane.showMessageDialog(this, "The play test works with the Bambu Lab P1S model.", "Play test", JOptionPane.INFORMATION_MESSAGE);
+			return;
+		}
+		final PrinterBambuP1S printer;
+		try {
+			printer = (PrinterBambuP1S) printerModel.createPrinterObject(printerModelArea);
+		} catch (IllegalArgumentException ex) {
+			JOptionPane.showMessageDialog(this, ex.getMessage(), "Invalid P1S settings", JOptionPane.ERROR_MESSAGE);
+			return;
+		}
+		final Music mus = music;
+		final int generation = ++previewGeneration;
+		previewBtn.setText("Stop test");
+		worker.submit(() -> {
+			if (generation != previewGeneration) return;
+			File temp = null;
+			try {
+				temp = File.createTempFile("midi23d-preview", ".gcode");
+				Midi23D midi23D = new Midi23D(printer, mus, new GCodeOutput(temp), false);
+				midi23D.verbose = false;
+				midi23D.run();
+				if (midi23D.getError() != null) throw midi23D.getError();
+				byte[] audio = PrinterPreview.render(temp);
+				SwingUtilities.invokeLater(() -> playPreview(audio, generation));
+			} catch (Exception ex) {
+				ex.printStackTrace();
+				SwingUtilities.invokeLater(() -> previewFailed(ex));
+			} finally {
+				if (temp != null) temp.delete();
+			}
+		});
+	}
+
+	private void playPreview(byte[] audio, int generation) {
+		if (generation != previewGeneration) return; // stopped meanwhile
+		try {
+			previewClip = AudioSystem.getClip();
+			previewClip.open(new AudioFormat(PrinterPreview.SAMPLE_RATE, 16, 1, true, false), audio, 0, audio.length);
+			previewClip.addLineListener(event -> {
+				if (event.getType() == LineEvent.Type.STOP) {
+					SwingUtilities.invokeLater(() -> {
+						if (generation == previewGeneration) stopPreview();
+					});
+				}
+			});
+			previewClip.start();
+		} catch (Exception ex) {
+			ex.printStackTrace();
+			previewFailed(ex);
+		}
+	}
+
+	private void previewFailed(Exception ex) {
+		stopPreview();
+		JOptionPane.showMessageDialog(this, "Cannot play the test:\n" + ex, "Play test", JOptionPane.ERROR_MESSAGE);
+	}
+
+	private void stopPreview() {
+		previewGeneration++;
+		if (previewClip != null) {
+			previewClip.close();
+			previewClip = null;
+		}
+		previewBtn.setText("Play test");
 	}
 
 	/** Called by the printer panel when the selected model changes. */
