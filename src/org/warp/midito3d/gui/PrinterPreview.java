@@ -29,6 +29,9 @@ public final class PrinterPreview {
 		boolean music = false;
 		double x = Double.NaN, y = Double.NaN, time = 0, phaseA = 0, phaseB = 0;
 		long written = 0;
+		// loudness and pitch of the two motors: faded over a few ms, so that fast notes do not click
+		double gainA = 0, gainB = 0, heldA = 0, heldB = 0;
+		final double fade = 1d / (0.004 * SAMPLE_RATE);
 		for (String line : Files.readAllLines(gcode.toPath(), StandardCharsets.UTF_8)) {
 			if (line.startsWith(PrinterBambuP1S.MUSIC_START_MARKER)) music = true;
 			if (line.startsWith(PrinterBambuP1S.MUSIC_END_MARKER)) break;
@@ -52,9 +55,13 @@ public final class PrinterPreview {
 			}
 			time += duration;
 			for (long end = Math.round(time * SAMPLE_RATE); written < end; written++) {
-				phaseA += toneA / SAMPLE_RATE;
-				phaseB += toneB / SAMPLE_RATE;
-				int v = (int) ((voice(toneA, phaseA) + voice(toneB, phaseB)) * 8000);
+				if (toneA >= 20) heldA = toneA; // while fading out, keep sounding the last pitch
+				if (toneB >= 20) heldB = toneB;
+				gainA = toneA >= 20 ? Math.min(1, gainA + fade) : Math.max(0, gainA - fade);
+				gainB = toneB >= 20 ? Math.min(1, gainB + fade) : Math.max(0, gainB - fade);
+				phaseA += heldA / SAMPLE_RATE;
+				phaseB += heldB / SAMPLE_RATE;
+				int v = (int) ((gainA * voice(phaseA) + gainB * voice(phaseB)) * 8000);
 				out.write(v & 0xff);
 				out.write((v >> 8) & 0xff);
 			}
@@ -62,8 +69,7 @@ public final class PrinterPreview {
 		return out.toByteArray();
 	}
 
-	private static double voice(double tone, double phase) {
-		if (tone < 20) return 0;
+	private static double voice(double phase) {
 		return Math.sin(2 * Math.PI * phase) + 0.5 * Math.sin(4 * Math.PI * phase);
 	}
 }
