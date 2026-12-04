@@ -1,0 +1,52 @@
+# Builds Midi23D.jar and the Windows app with build.sh.
+# Pushing a tag like v1.0.0 also publishes a GitHub Release with both files attached.
+name: Build and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build JAR and Windows app
+        shell: bash
+        run: ./build.sh --exe
+
+      - name: Keep the files as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Midi23D
+          path: |
+            dist/Midi23D.jar
+            dist/Midi23D-windows.zip
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Midi23D.jar
+            dist/Midi23D-windows.zip
+          body: |
+            Midi23D with **Bambu Lab P1S (CoreXY)** support, a 440 Hz motor calibration wizard and a loudness test.
+
+            **Downloads**
+            - `Midi23D-windows.zip` – unzip it and double-click `Midi23D-windows\Midi23D.exe` (Java is included).
+            - `Midi23D.jar` – for any OS with Java 8 or newer: `java -jar Midi23D.jar`
+
+            Step-by-step guide with screenshots: [docs/TUTORIAL.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/TUTORIAL.md)
+
+            Midi23D never sends anything to the printer: you copy and start the G-code yourself. The P1S timings and steps/mm defaults are starting values – run the calibration wizard once.

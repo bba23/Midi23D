@@ -41,3 +41,19 @@ Select **Bambu Lab P1S (CoreXY)** in the Model list. Music is played only by the
 * The panel shows the estimated playback time and checks the generated movement boundaries. Every export is read back and validated.
 * Command line: `java -jar Midi23D.jar --p1s song.mid song.gcode [speed=0.5] [tone=1] [stepsA=80] [stepsB=80] [minX maxX minY maxY]`, plus `--p1s-calibration out.gcode` and `--validate-p1s file.gcode`.
 * Keep the printer in the *Standard* speed mode during playback: other speed modes scale the feedrate, and that changes the pitch.
+
+# Download
+Get the latest build from the [Releases page](../../releases): `Midi23D-windows.zip` (unzip and run `Midi23D.exe`, Java included) or `Midi23D.jar` (`java -jar Midi23D.jar`, needs Java 8+).
+A beginner guide with screenshots is in [docs/TUTORIAL.md](docs/TUTORIAL.md).
+
+# Build
+You need a JDK 17 or newer ([Adoptium](https://adoptium.net)) and `curl`. On Windows, run the script from Git Bash.
+
+```bash
+./build.sh          # -> dist/Midi23D.jar
+./build.sh --exe    # -> also dist/Midi23D-windows/Midi23D.exe and dist/Midi23D-windows.zip
+```
+
+The script downloads the three libraries from Maven Central, compiles the code and packs one runnable jar. The original Maven build file (`pom.xml`) is still there as well.
+
+To publish a release, push a version tag: `git tag v1.0.0 && git push origin v1.0.0`. The GitHub Actions workflow (`.github/workflows/release.yml`) builds both files and attaches them to the release.
