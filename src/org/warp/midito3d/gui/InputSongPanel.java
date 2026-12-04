@@ -23,8 +23,18 @@ public class InputSongPanel extends SongPanel {
 
 	public final JImage songIcon;
 	public final JLabel description;
+	private final JSpinner speedAdj;
+	private final JSpinner toneAdj;
 	
 	public InputSongPanel(File fileName, Music music) {
+		this(fileName, music, 1d, 1d);
+	}
+
+	/**
+	 * @param songSpeed initial song speed (0.5 = half speed: durations doubled, same pitch)
+	 * @param toneMultiplier initial tone multiplier
+	 */
+	public InputSongPanel(File fileName, Music music, double songSpeed, double toneMultiplier) {
 		
 		GridBagConstraints c = new GridBagConstraints();
 		
@@ -83,12 +93,16 @@ public class InputSongPanel extends SongPanel {
 		c.weightx = 0;
 		c.weighty = 0;
 		add(label, c);
-		final JSpinner speedAdj = new JSpinner(new SpinnerNumberModel(1, 0.0001, 10000, 0.1));
+		music.setSpeedMultiplier(songSpeed);
+		music.setToneMultiplier((float) toneMultiplier);
+		speedAdj = new JSpinner(new SpinnerNumberModel(songSpeed, 0.0001, 10000, 0.1));
+		speedAdj.setToolTipText("1 = original tempo, 0.5 = half speed (notes last twice as long, pitch unchanged)");
 		speedAdj.setMinimumSize(new Dimension(75, 20));
 		speedAdj.setPreferredSize(new Dimension(75, 20));
 		speedAdj.setMaximumSize(new Dimension(75, 20));
 		speedAdj.addChangeListener((ChangeEvent e)->{
 				music.setSpeedMultiplier((float)((double)speedAdj.getValue()));
+				MainWindow.INSTANCE.requestAnalysis();
 		});
 		c.insets = new Insets(5,5,5,5);
 		c.anchor = GridBagConstraints.NORTHEAST;
@@ -112,12 +126,13 @@ public class InputSongPanel extends SongPanel {
 		c.weightx = 0;
 		c.weighty = 0;
 		add(label, c);
-		final JSpinner toneAdj = new JSpinner(new SpinnerNumberModel(1, 0.01, 100, 0.25));
+		toneAdj = new JSpinner(new SpinnerNumberModel(toneMultiplier, 0.01, 100, 0.25));
 		toneAdj.setMinimumSize(new Dimension(75, 20));
 		toneAdj.setPreferredSize(new Dimension(75, 20));
 		toneAdj.setMaximumSize(new Dimension(75, 20));
 		toneAdj.addChangeListener((ChangeEvent e)->{
 				music.setToneMultiplier((float)((double)toneAdj.getValue()));
+				MainWindow.INSTANCE.requestAnalysis();
 		});
 		c.insets = new Insets(5,5,5,5);
 		c.anchor = GridBagConstraints.NORTHEAST;
@@ -133,6 +148,16 @@ public class InputSongPanel extends SongPanel {
 		description.setForeground(Color.DARK_GRAY);
 	}
 	
+	/** Updates the song speed spinner (and the song). */
+	public void setSongSpeed(double speed) {
+		speedAdj.setValue(speed);
+	}
+
+	/** Updates the tone multiplier spinner (and the song). */
+	public void setToneMultiplier(double tone) {
+		toneAdj.setValue(tone);
+	}
+
 	@Override
 	public void setFont(Font f) {
 		super.setFont(f);

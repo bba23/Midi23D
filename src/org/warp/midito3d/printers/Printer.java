@@ -27,6 +27,22 @@ public interface Printer {
 	public boolean isBiggerThanMax(int motor, double val);
 	public boolean isSmallerThanMin(int motor, double val);
 
+	/**
+	 * Called before {@link #initialize(GCodeOutput)} with the total playback time,
+	 * so printers that report progress / remaining time can do it.
+	 * @param seconds total playback time in seconds
+	 */
+	default void setTotalDuration(double seconds) {
+	}
+
+	/**
+	 * @return segments shorter than this (seconds) are merged into the previous note;
+	 * 0 keeps every segment (original behavior)
+	 */
+	default double getMinimumSegmentDuration() {
+		return 0;
+	}
+
 	default double euclideanDistance(double[] a, double[] b) {
 		double x = 0, s;
 		for (int i = 0; i < a.length; x += s * s) {

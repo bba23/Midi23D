@@ -7,12 +7,12 @@ public class MotorSetting {
 	/**
 	 * steps/mm, usually taken from DEFAULT_AXIS_STEPS_PER_UNIT
 	 */
-	public int ppi;
+	public double ppi;
 
 	/**
 	 * @param ppi steps/mm, usually taken from DEFAULT_AXIS_STEPS_PER_UNIT
 	 */
-	public MotorSetting(int ppi) {
+	public MotorSetting(double ppi) {
 		this.ppi = ppi;
 	}
 	

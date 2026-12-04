@@ -70,7 +70,12 @@ class MidiMusic implements Music, ParserListener, ParserProgressListener {
 		this.frequencySequences = new ArrayList<DoubleSequence>();
 		this.frequencySequences.add(new DoubleSequence());
 		this.tempoSequence = new DoubleSequence();
+		// reset the playback state, so the same song can be analyzed / exported more than once
+		this.ignoredTracks = new ArrayList<>();
 		this.ignoredTracks.add(false);
+		this.currentNotes = null;
+		this.currentTempo = 0;
+		this.currentChannel = 0;
 		currentTime = 0L;
 		currentTick = -1;
 		this.doneEvent = doneEvent;
@@ -371,6 +376,10 @@ class MidiMusic implements Music, ParserListener, ParserProgressListener {
 			compressChannels();
 			System.out.println("Compressed.");
 			
+		    // Debug image of the compressed channels: only when explicitly requested
+		    // (-Dmidi23d.debugImage=file.bmp), it needs (ticks x 512) pixels of memory.
+		    final String debugImagePath = System.getProperty("midi23d.debugImage");
+		    if (debugImagePath != null) {
 		    BufferedImage debugAudioRawData = new BufferedImage((int) sequence.getTickLength(), 512, BufferedImage.TYPE_INT_RGB);
 		    Graphics g = debugAudioRawData.getGraphics();
 	    	g.setColor(Color.black);
@@ -410,10 +419,11 @@ class MidiMusic implements Music, ParserListener, ParserProgressListener {
 		    }
 		    g.dispose();
 		    try {
-				ImageIO.write(debugAudioRawData, "bmp", new File("N:\\TimedTemp\\example.bmp"));
+				ImageIO.write(debugAudioRawData, "bmp", new File(debugImagePath));
 			} catch (IOException e) {
 				e.printStackTrace();
 			}
+		    }
 	    	for (int j = 0; j < frequencySequences.size(); j++) {
 	    		frequencySequences.get(j).resetCounter();
 	    	}

@@ -14,13 +14,20 @@ import java.io.IOException;
 import javax.imageio.ImageIO;
 import javax.sound.midi.InvalidMidiDataException;
 import javax.sound.sampled.UnsupportedAudioFileException;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.WindowConstants;
 
 import org.warp.midito3d.FilenameUtils;
 import org.warp.midito3d.Midi23D;
+import org.warp.midito3d.gui.printers.ModelBambuP1S;
 import org.warp.midito3d.gui.printers.PrinterModel;
 import org.warp.midito3d.gui.printers.PrinterModelArea;
 import org.warp.midito3d.music.Music;
@@ -28,7 +35,10 @@ import org.warp.midito3d.music.midi.MidiParser;
 import org.warp.midito3d.music.mp3.Mp3Parser;
 import org.warp.midito3d.gui.ModernDialog.ModernExtensionFilter;
 import org.warp.midito3d.printers.GCodeOutput;
+import org.warp.midito3d.printers.P1SCalibration;
+import org.warp.midito3d.printers.P1SGCodeValidator;
 import org.warp.midito3d.printers.Printer;
+import org.warp.midito3d.printers.PrinterBambuP1S;
 
 import javazoom.jl.decoder.BitstreamException;
 import javazoom.jl.decoder.DecoderException;
@@ -45,6 +55,18 @@ public class MainWindow extends JFrame {
 	public PrinterModelArea printerModelArea;
 	public Music music;
 	public JButton exportBtn;
+	P1SSettingsPanel p1sPanel;
+	private JPanel mainPanel;
+
+	/** Every generation (estimate or export) runs here, one at a time: the song object is not thread safe. */
+	private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "Midi23D worker");
+		t.setDaemon(true);
+		return t;
+	});
+	/** Debounces the analysis while the user edits the settings. */
+	private final Timer analysisTimer = new Timer(500, e -> runAnalysis());
+	private int analysisGeneration = 0;
 	
 	public MainWindow() {
 		INSTANCE = this;
@@ -59,7 +81,8 @@ public class MainWindow extends JFrame {
 		
 		GridBagConstraints c = new GridBagConstraints();
 		
-		JPanel mainPanel = new JPanel(new GridBagLayout());
+		analysisTimer.setRepeats(false);
+		mainPanel = new JPanel(new GridBagLayout());
 		
 		JPanel leftPanel = new JPanel(new GridBagLayout());
 		JPanel rightPanel = new JPanel(new GridBagLayout());
@@ -144,7 +167,7 @@ public class MainWindow extends JFrame {
 		rightPanel.setBackground(Color.white);
 		this.setBackground(Color.white);
 		this.setMinimumSize(new Dimension(630, 370));
-		this.setPreferredSize(new Dimension(640, 400));
+		this.setPreferredSize(new Dimension(700, 400));
 		this.pack();
 		
 		this.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
@@ -195,7 +218,7 @@ public class MainWindow extends JFrame {
 			this.music = mus;
 			Container parent = songPanel.getParent();
 			parent.remove(songPanel);
-			songPanel = new InputSongPanel(f, mus);
+			songPanel = new InputSongPanel(f, mus, printerModel.getDefaultSongSpeed(), printerModel.getDefaultToneMultiplier());
 			songPanel.setMinimumSize(new Dimension(150, 130));
 			songPanel.setPreferredSize(new Dimension(350, 200));
 			songPanel.setMaximumSize(new Dimension(350, 200));
@@ -211,9 +234,150 @@ public class MainWindow extends JFrame {
 			exportBtn.setVisible(true);
 			this.validate();
 			this.repaint();
+			requestAnalysis();
 		} catch (InvalidMidiDataException | IOException | UnsupportedAudioFileException | DecoderException | BitstreamException e) {
 			e.printStackTrace();
+			JOptionPane.showMessageDialog(this, "Cannot open " + f.getName() + ":\n" + e, "Midi23D", JOptionPane.ERROR_MESSAGE);
 		}
+	}
+
+	/** Called by the printer panel when the selected model changes. */
+	void onPrinterModelChanged(PrinterModel previous, PrinterModel current) {
+		if (previous != null && previous != current
+				&& (previous.getDefaultSongSpeed() != current.getDefaultSongSpeed()
+				|| previous.getDefaultToneMultiplier() != current.getDefaultToneMultiplier())) {
+			applySongDefaults(current);
+		}
+		SwingUtilities.invokeLater(this::fitToContent);
+		requestAnalysis();
+	}
+
+	/** Puts the song speed and tone multiplier proposed by the printer model. */
+	void applySongDefaults(PrinterModel model) {
+		if (songPanel instanceof InputSongPanel) {
+			((InputSongPanel) songPanel).setSongSpeed(model.getDefaultSongSpeed());
+			((InputSongPanel) songPanel).setToneMultiplier(model.getDefaultToneMultiplier());
+		}
+	}
+
+	private void fitToContent() {
+		if (mainPanel == null) return;
+		Dimension pref = mainPanel.getPreferredSize();
+		Insets in = getInsets();
+		int w = getWidth(); // grow only in height, the original layout width is kept
+		int h = Math.max(getHeight(), pref.height + in.top + in.bottom);
+		if (w != getWidth() || h != getHeight()) {
+			setSize(w, h);
+		}
+		validate();
+	}
+
+	/** Asks for a new estimate of the playback duration / boundary validation (P1S only). */
+	public void requestAnalysis() {
+		if (p1sPanel == null || !(printerModel instanceof ModelBambuP1S)) return;
+		if (music == null) {
+			p1sPanel.showMessage("Open a song to estimate the playback duration");
+			return;
+		}
+		p1sPanel.showMessage("Estimating playback duration...");
+		analysisTimer.restart();
+	}
+
+	private void runAnalysis() {
+		if (!(printerModel instanceof ModelBambuP1S) || music == null) return;
+		final ModelBambuP1S model = (ModelBambuP1S) printerModel;
+		final int generation = ++analysisGeneration;
+		final PrinterBambuP1S printer;
+		try {
+			printer = model.createPrinterObject(printerModelArea);
+		} catch (IllegalArgumentException ex) {
+			p1sPanel.showError(ex.getMessage());
+			return;
+		}
+		final Music mus = music;
+		worker.submit(() -> {
+			Midi23D midi23D = new Midi23D(printer, mus, GCodeOutput.nullOutput(), false);
+			midi23D.verbose = false;
+			try {
+				midi23D.run();
+			} catch (Exception ex) {
+				ex.printStackTrace();
+			}
+			SwingUtilities.invokeLater(() -> {
+				if (generation != analysisGeneration) return; // outdated
+				if (midi23D.getError() != null) {
+					p1sPanel.showError("Analysis failed: " + midi23D.getError());
+				} else {
+					p1sPanel.showAnalysis(midi23D.getTotalDuration(), printer.getReport());
+				}
+			});
+		});
+	}
+
+	/** Adds the .gcode extension when the user typed a name without extension. */
+	private static File withGcodeExtension(File f) {
+		return f.getName().contains(".") ? f : new File(f.getParentFile(), f.getName() + ".gcode");
+	}
+
+	/** @param loudnessTest true for the loudness A/B test, false for the steps/mm calibration */
+	synchronized void exportCalibrationDialog(final boolean loudnessTest) {
+		if (!(printerModel instanceof ModelBambuP1S)) return;
+		final ModelBambuP1S model = (ModelBambuP1S) printerModel;
+		ModernDialog.runLater(()->{
+			ModernDialog diag = new ModernDialog();
+			diag.setTitle(loudnessTest ? "Save P1S loudness test G-CODE" : "Save P1S calibration G-CODE");
+			diag.setExtensions(new ModernExtensionFilter("G-CODE files", "*.gcode", "*.gco"), new ModernExtensionFilter("All files", "*.*"));
+			File f = diag.showSaveDialog(this);
+			if (f == null) return;
+			final File out = withGcodeExtension(f);
+			final PrinterBambuP1S printer;
+			try {
+				printer = model.createPrinterObject(printerModelArea);
+			} catch (IllegalArgumentException ex) {
+				JOptionPane.showMessageDialog(this, ex.getMessage(), "Invalid P1S settings", JOptionPane.ERROR_MESSAGE);
+				return;
+			}
+			worker.submit(() -> {
+				try {
+					if (loudnessTest) {
+						P1SCalibration.writeLoudnessTest(printer.getMotor(0).getStepsPerMillimeter(),
+								printer.getMotor(1).getStepsPerMillimeter(), printer.getConfig(), new GCodeOutput(out));
+					} else {
+						P1SCalibration.write(printer, new GCodeOutput(out));
+					}
+					P1SGCodeValidator.Result r = P1SGCodeValidator.validate(out, printer.getConfig(),
+							printer.getMotor(0).getStepsPerMillimeter(), printer.getMotor(1).getStepsPerMillimeter());
+					SwingUtilities.invokeLater(() -> showValidation(out, r, 0, loudnessTest
+							? "Listen to the 4 versions (3 s pause between them):\n1 = as is, 2 = motor current reset, 3 = + noise reduction off, 4 = + one octave higher"
+							: "Play it and measure each 440 Hz reference with a tuner:\nnew steps/mm = current steps/mm × measured Hz / 440"));
+				} catch (Exception ex) {
+					ex.printStackTrace();
+					SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this, ex.toString(), "Export failed", JOptionPane.ERROR_MESSAGE));
+				}
+			});
+		});
+	}
+
+	private void showValidation(File out, P1SGCodeValidator.Result r, double total, String extra) {
+		StringBuilder sb = new StringBuilder();
+		sb.append("Saved ").append(out.getAbsolutePath()).append("\n\n");
+		if (total > 0) {
+			sb.append("Estimated playback: ").append(PrinterBambuP1S.formatDuration(total)).append(" (+ homing)\n");
+		}
+		sb.append(r.summary()).append("\n");
+		appendList(sb, "Errors", r.errors);
+		appendList(sb, "Warnings", r.warnings);
+		if (extra != null) sb.append("\n").append(extra).append("\n");
+		sb.append("\nThe file was NOT sent to the printer. Clear the bed and review it before printing.");
+		JOptionPane.showMessageDialog(this, sb.toString(), r.isOk() ? "G-code exported" : "G-code exported with errors",
+				r.isOk() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+	}
+
+	private static void appendList(StringBuilder sb, String title, List<String> items) {
+		if (items.isEmpty()) return;
+		sb.append("\n").append(title).append(":\n");
+		for (int i = 0; i < items.size() && i < 12; i++) sb.append(" - ").append(items.get(i)).append("\n");
+		if (items.size() > 12) sb.append(" ... ").append(items.size() - 12).append(" more\n");
 	}
 	
 	private synchronized void exportMidiDialog() {
@@ -223,19 +387,49 @@ public class MainWindow extends JFrame {
 			diag.setExtensions(new ModernExtensionFilter("G-CODE files", "*.gco", "*.gcode"), new ModernExtensionFilter("All files", "*.*"));
 			File f = diag.showSaveDialog(this);
 			if (f != null) {
-				exportMidi(f);
+				exportMidi(withGcodeExtension(f));
 			}
 		});
 	}
 	
 	private synchronized void exportMidi(File output) {
-		Printer p = printerModel.createPrinterObject(printerModelArea);
-		Midi23D midi23D = new Midi23D(p, music, new GCodeOutput(output), false);
+		final Printer p;
 		try {
-			midi23D.run();
-		} catch (IOException e) {
-			e.printStackTrace();
+			p = printerModel.createPrinterObject(printerModelArea);
+		} catch (IllegalArgumentException ex) {
+			JOptionPane.showMessageDialog(this, ex.getMessage(), "Invalid printer settings", JOptionPane.ERROR_MESSAGE);
+			return;
 		}
+		final Music mus = music;
+		exportBtn.setEnabled(false);
+		worker.submit(() -> {
+			Midi23D midi23D = new Midi23D(p, mus, new GCodeOutput(output), false);
+			P1SGCodeValidator.Result validation = null;
+			Exception failure = null;
+			try {
+				midi23D.run();
+				failure = midi23D.getError();
+				if (failure == null && p instanceof PrinterBambuP1S) {
+					PrinterBambuP1S bambu = (PrinterBambuP1S) p;
+					validation = P1SGCodeValidator.validate(output, bambu.getConfig(),
+							bambu.getMotor(0).getStepsPerMillimeter(), bambu.getMotor(1).getStepsPerMillimeter());
+				}
+			} catch (Exception e) {
+				e.printStackTrace();
+				failure = e;
+			}
+			final P1SGCodeValidator.Result fv = validation;
+			final Exception ff = failure;
+			SwingUtilities.invokeLater(() -> {
+				exportBtn.setEnabled(true);
+				if (ff != null) {
+					JOptionPane.showMessageDialog(this, "Export failed:\n" + ff, "Midi23D", JOptionPane.ERROR_MESSAGE);
+				} else if (fv != null) {
+					p1sPanel.showAnalysis(midi23D.getTotalDuration(), ((PrinterBambuP1S) p).getReport());
+					showValidation(output, fv, midi23D.getTotalDuration(), null);
+				}
+			});
+		});
 	}
 
 	public synchronized void execute() {

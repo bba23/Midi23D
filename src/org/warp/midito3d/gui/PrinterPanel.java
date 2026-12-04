@@ -2,6 +2,7 @@ package org.warp.midito3d.gui;
 
 import static org.warp.midito3d.gui.printers.StandardPrinters.ANET_A8_DEFAULT_AXIS_STEPS_PER_MM;
 import static org.warp.midito3d.gui.printers.StandardPrinters.LABISTS_ET4_DEFAULT_AXIS_STEPS_PER_MM;
+import static org.warp.midito3d.gui.printers.StandardPrinters.GENERIC_XY_DEFAULT_AXIS_STEPS_PER_MM;
 
 import java.awt.Color;
 import java.awt.Component;
@@ -28,6 +29,7 @@ import org.warp.midito3d.gui.printers.Model2Axes;
 import org.warp.midito3d.gui.printers.Model3Axes;
 import org.warp.midito3d.gui.printers.Model4Axes;
 import org.warp.midito3d.gui.printers.ModelZAxis;
+import org.warp.midito3d.gui.printers.ModelBambuP1S;
 import org.warp.midito3d.gui.printers.PrinterModel;
 import org.warp.midito3d.gui.printers.PrinterModelArea;
 
@@ -37,6 +39,10 @@ public class PrinterPanel extends JPanel {
 	private JImage modelImg;
 	private JPanel motorList;
 	private Component marginsImg;
+	/** Generic area / margins / Z settings */
+	private JPanel bottomPan;
+	/** Settings of the Bambu Lab P1S model */
+	private P1SSettingsPanel p1sPanel;
 	
 	
 	public PrinterPanel() {
@@ -81,9 +87,11 @@ public class PrinterPanel extends JPanel {
 				new Model3Axes("A8", ANET_A8_DEFAULT_AXIS_STEPS_PER_MM),
 				new Model3Axes("ET4", LABISTS_ET4_DEFAULT_AXIS_STEPS_PER_MM),
 				new Model4Axes("A8", ANET_A8_DEFAULT_AXIS_STEPS_PER_MM),
-				new Model4Axes("ET4", LABISTS_ET4_DEFAULT_AXIS_STEPS_PER_MM)});
+				new Model4Axes("ET4", LABISTS_ET4_DEFAULT_AXIS_STEPS_PER_MM),
+				new Model2Axes(null, GENERIC_XY_DEFAULT_AXIS_STEPS_PER_MM),
+				createP1SModel()});
 		modeList.setMinimumSize(new Dimension(130, 20));
-		modeList.setPreferredSize(new Dimension(130, 20));
+		modeList.setPreferredSize(new Dimension(190, 20));
 		c.insets = new Insets(0,5,2,3);
 		c.fill = GridBagConstraints.NONE;
 		c.anchor = GridBagConstraints.NORTHWEST;
@@ -124,7 +132,7 @@ public class PrinterPanel extends JPanel {
 		c.gridwidth = 10;
 		c.gridheight = 1;
 		this.add(motorList, c);
-		JPanel bottomPan = new JPanel();
+		bottomPan = new JPanel();
 		bottomPan.setMinimumSize(new Dimension(300,100));
 		bottomPan.setMaximumSize(new Dimension(300,100));
 		bottomPan.setLayout(null);
@@ -191,6 +199,20 @@ public class PrinterPanel extends JPanel {
 		marginsImg.setLocation(160, 0);
 		bottomPan.add(marginsImg, c);
 		
+		p1sPanel = new P1SSettingsPanel(this);
+		p1sPanel.setVisible(false);
+		c.insets = new Insets(5,5,5,5);
+		c.fill = GridBagConstraints.HORIZONTAL;
+		c.anchor = GridBagConstraints.NORTHWEST;
+		c.weightx = 1;
+		c.weighty = 0;
+		c.gridx = 0;
+		c.gridy = 5;
+		c.gridwidth = 10;
+		c.gridheight = 1;
+		this.add(p1sPanel, c);
+		MainWindow.INSTANCE.p1sPanel = p1sPanel;
+
 		modeList.addItemListener(new ItemListener(){
 			@Override
 			public void itemStateChanged(ItemEvent event) {
@@ -203,8 +225,21 @@ public class PrinterPanel extends JPanel {
 		modeList.setSelectedIndex(2);
 	}
 	
+	private static ModelBambuP1S createP1SModel() {
+		ModelBambuP1S model = new ModelBambuP1S();
+		P1SSettingsStore.load(model); // saved calibration, if any
+		return model;
+	}
+
 	public void setPrinterModel(PrinterModel model) {
+		PrinterModel previousModel = MainWindow.INSTANCE.printerModel;
 		MainWindow.INSTANCE.printerModel = model;
+		// The P1S uses only X/Y: hide the generic area, Z and extruder settings and show its own
+		bottomPan.setVisible(model.usesGenericAreaSettings());
+		p1sPanel.setVisible(model instanceof ModelBambuP1S);
+		if (model instanceof ModelBambuP1S) {
+			p1sPanel.setModel((ModelBambuP1S) model);
+		}
 		motorList.removeAll();
 		motorList.setMinimumSize(new Dimension(64, model.getMotorsCount()*25));
 		motorList.setMaximumSize(new Dimension(1000, model.getMotorsCount()*25));
@@ -218,7 +253,7 @@ public class PrinterPanel extends JPanel {
 			JLabel motLabel = new JLabel(model.getMotorName(i));
 			motLabel.setVerticalAlignment(SwingConstants.CENTER);
 			motLabel.setMinimumSize(new Dimension(50,20));
-			motLabel.setPreferredSize(new Dimension(50,20));
+			motLabel.setPreferredSize(new Dimension(Math.max(50, motLabel.getPreferredSize().width),20));
 			motLabel.setMaximumSize(new Dimension(9999,20));
 			c.insets = new Insets(0,5,0,3);
 			c.fill = GridBagConstraints.BOTH;
@@ -230,7 +265,7 @@ public class PrinterPanel extends JPanel {
 			c.gridwidth = 1;
 			c.gridheight = 1;
 			p.add(motLabel, c);
-			final JSpinner motVal = new JSpinner(new SpinnerNumberModel(model.getMotor(i).ppi, 1, 2000, 10));
+			final JSpinner motVal = new JSpinner(new SpinnerNumberModel(model.getMotor(i).ppi, 0.01, 2000, 10));
 			motVal.setMinimumSize(new Dimension(80,20));
 			motVal.setPreferredSize(new Dimension(80,20));
 			motVal.setMaximumSize(new Dimension(9999,20));
@@ -238,8 +273,9 @@ public class PrinterPanel extends JPanel {
 				
 				@Override
 				public void stateChanged(ChangeEvent e) {
-					model.getMotor(fi).ppi = (int) motVal.getValue();
+					model.getMotor(fi).ppi = ((Number) motVal.getValue()).doubleValue();
 					System.out.println(model.getMotor(fi).ppi);
+					MainWindow.INSTANCE.requestAnalysis();
 				}
 			});
 			c.insets = new Insets(0,5,0,3);
@@ -255,5 +291,8 @@ public class PrinterPanel extends JPanel {
 			motorList.add(p);
 		}
 		motorList.revalidate();
+		this.revalidate();
+		this.repaint();
+		MainWindow.INSTANCE.onPrinterModelChanged(previousModel, model);
 	}
 }

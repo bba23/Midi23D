@@ -8,6 +8,9 @@ public class Model2Axes implements PrinterModel {
 	private final String modelName;
 	private final MotorSetting[] motors;
 
+	/**
+	 * @param modelName printer name shown between brackets, or null for the generic "XY Axes" model
+	 */
 	public Model2Axes(String modelName, MotorSetting[] defaultMotorSetting) {
 		this.modelName = modelName;
 		motors = Arrays.copyOf(defaultMotorSetting, 2);
@@ -25,7 +28,7 @@ public class Model2Axes implements PrinterModel {
 
 	@Override
 	public String getName() {
-		return "XY Axes (" + modelName + ")";
+		return modelName == null ? "XY Axes" : "XY Axes (" + modelName + ")";
 	}
 	
 	@Override

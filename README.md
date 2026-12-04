@@ -32,3 +32,12 @@ Enjoy
 
 # Videos
 [![Video](http://img.youtube.com/vi/4rcnu8j1Xqk/0.jpg)](https://www.youtube.com/embed/4rcnu8j1Xqk)
+
+# Bambu Lab P1S (CoreXY)
+Select **Bambu Lab P1S (CoreXY)** in the Model list. Music is played only by the two belt motors (A = X+Y, B = X−Y), with real CoreXY kinematics, so two notes can play at once. No Z music, no extruder, no heating, no buzzer (M300/M1006), no bed leveling, no purge and no filament loading.
+
+* Defaults: song speed 0.5, tone 1, 80 steps/mm on both motors, area X/Y 28–228 mm, Z clearance 10 mm, acceleration 5000 mm/s². **These are initial values, not confirmed specifications.**
+* **Calibration wizard...** guides you step by step: it creates the 440 Hz test file, explains how to run it and measure it with a phone tuner (or the computer microphone), calculates new steps/mm = steps/mm × measured Hz / 440, applies and saves it (`~/.midi23d/p1s-calibration.properties`), and repeats with a verification file until both motors are within ±2 Hz. It ends with an accuracy report.
+* The panel shows the estimated playback time and checks the generated movement boundaries. Every export is read back and validated.
+* Command line: `java -jar Midi23D.jar --p1s song.mid song.gcode [speed=0.5] [tone=1] [stepsA=80] [stepsB=80] [minX maxX minY maxY]`, plus `--p1s-calibration out.gcode` and `--validate-p1s file.gcode`.
+* Keep the printer in the *Standard* speed mode during playback: other speed modes scale the feedrate, and that changes the pitch.

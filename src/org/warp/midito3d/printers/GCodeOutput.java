@@ -20,6 +20,28 @@ public class GCodeOutput {
 		this.path = path.toPath();
 	}
 
+	/** For outputs that do not write to a file (see {@link #nullOutput()}). */
+	protected GCodeOutput() {
+		this.path = null;
+	}
+
+	/** @return an output that discards everything, used to analyze a song without writing a file */
+	public static GCodeOutput nullOutput() {
+		return new GCodeOutput() {
+			@Override
+			public void openAndLock() {
+			}
+
+			@Override
+			public void write(String string) {
+			}
+
+			@Override
+			public void close() {
+			}
+		};
+	}
+
 	public void openAndLock() throws IOException {
 		Files.deleteIfExists(path);
 		Files.createFile(path);

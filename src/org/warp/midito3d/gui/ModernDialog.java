@@ -20,6 +20,7 @@ public class ModernDialog {
 	private JFileChooser jchooser;
 	private ModernExtensionFilter[] awtChooserFilters;
 	private String awtChooserTitle;
+	private String defaultFileName;
 
 	public ModernDialog() {
 		try {
@@ -33,6 +34,12 @@ public class ModernDialog {
 		SwingUtilities.invokeLater(r);
 	}
 	
+	/** File name proposed in the save dialog. */
+	public void setDefaultFileName(String name) {
+		defaultFileName = name;
+		if (jchooser != null) jchooser.setSelectedFile(new File(name));
+	}
+
 	public void setTitle(String text) {
 		if (awtChooser) {
 			awtChooserTitle = text;
@@ -77,6 +84,7 @@ public class ModernDialog {
 	private FileDialog createAwtChooser(JFrame parent, boolean load) {
 		FileDialog awtChooser = new java.awt.FileDialog(parent, awtChooserTitle, load ? FileDialog.LOAD : FileDialog.SAVE);
 		awtChooser.setMultipleMode(false);
+		if (defaultFileName != null) awtChooser.setFile(defaultFileName);
 		awtChooser.setFilenameFilter((dir, name) -> {
 			for (ModernExtensionFilter filter : awtChooserFilters) {
 				for (int i = 0, n = filter.filters.length; i < n; i++) {

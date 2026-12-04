@@ -1,6 +1,9 @@
 package org.warp.midito3d;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 import javax.sound.sampled.AudioFormat;
@@ -39,6 +42,31 @@ public final class Midi23D implements DoneListener {
 		music.reanalyze(this);
 	}
 	
+	/** Silence before and after the song, seconds. */
+	public static final double START_WAIT = 2;
+	public static final double END_WAIT = 5;
+
+	/** Print every chord on the console. */
+	public boolean verbose = true;
+	private double songDuration = 0;
+	private double totalDuration = 0;
+	private Exception error;
+
+	/** @return the duration of the music part in seconds, available after {@link #run()} */
+	public double getSongDuration() {
+		return songDuration;
+	}
+
+	/** @return the total playback time (song + start/end silence), available after {@link #run()} */
+	public double getTotalDuration() {
+		return totalDuration;
+	}
+
+	/** @return the error that interrupted the generation, or null */
+	public Exception getError() {
+		return error;
+	}
+
 	@Override
 	public void done() {
 		try {
@@ -47,13 +75,13 @@ public final class Midi23D implements DoneListener {
 			long lastTick = -1;
 			double lastToneMultiplier = 0;
 			double lastDivision = 0;
-			printer.initialize(output);
-			
+
 			final double[][] debugFreqs = new double[printer.getMotorsCount()][(int) music.getLength()];
 			double songDuration = 0;
 
-			// Wait 2 seconds at the start
-			printer.wait(output, 2);
+			// First pass: compute every segment, so that the total duration is known
+			// before the G-code is written (needed for progress / remaining time).
+			final List<double[]> segments = new ArrayList<>(); // {deltaTime, moving(0/1), speeds...}
 
 			do {
 				long currentTick = music.getCurrentTick();
@@ -84,14 +112,15 @@ public final class Midi23D implements DoneListener {
 					}
 					
 					songDuration+=deltaTime;
-					System.out.println(String.format("Chord: [%s] for %d deltas (%.2f seconds)", frequenciesString.substring(2), currentTick-lastTick, deltaTime));
-					
-					
-					if (didSomething) {
-						printer.move(output, deltaTime, speed);
-					} else {
-						printer.wait(output, deltaTime);
-					}	
+					if (verbose) {
+						System.out.println(String.format("Chord: [%s] for %d deltas (%.2f seconds)", frequenciesString.substring(2), currentTick-lastTick, deltaTime));
+					}
+
+					double[] segment = new double[2 + motorsCount];
+					segment[0] = deltaTime;
+					segment[1] = didSomething ? 1 : 0;
+					System.arraycopy(speed, 0, segment, 2, motorsCount);
+					segments.add(segment);
 				}
 				lastTick = currentTick;
 				lastNotes = new Note[motorsCount];
@@ -104,8 +133,50 @@ public final class Midi23D implements DoneListener {
 				music.findNext();
 			} while(music.hasNext());
 
+			this.songDuration = songDuration;
+			this.totalDuration = START_WAIT + songDuration + END_WAIT;
+
+			// Second pass: write the G-code
+			printer.setTotalDuration(totalDuration);
+			printer.initialize(output);
+
+			// Wait 2 seconds at the start
+			printer.wait(output, START_WAIT);
+
+			final double minSegment = printer.getMinimumSegmentDuration();
+			if (minSegment > 0) {
+				// merge very short segments (MIDI quantization artifacts) into the previous one,
+				// keeping the total duration unchanged
+				final List<double[]> merged = new ArrayList<>();
+				double carry = 0;
+				for (double[] segment : segments) {
+					if (segment[0] < minSegment && !merged.isEmpty()) {
+						merged.get(merged.size() - 1)[0] += segment[0];
+					} else if (segment[0] < minSegment) {
+						carry += segment[0];
+					} else {
+						segment[0] += carry;
+						carry = 0;
+						merged.add(segment);
+					}
+				}
+				if (carry > 0) {
+					merged.add(new double[]{carry, 0});
+				}
+				segments.clear();
+				segments.addAll(merged);
+			}
+
+			for (double[] segment : segments) {
+				if (segment[1] != 0) {
+					printer.move(output, segment[0], Arrays.copyOfRange(segment, 2, segment.length));
+				} else {
+					printer.wait(output, segment[0]);
+				}
+			}
+
 			// Wait 5 seconds at the end
-			printer.wait(output, 5);
+			printer.wait(output, END_WAIT);
 			
 			System.out.println("Song duration: "+ songDuration + " seconds.");
 			
@@ -116,8 +187,8 @@ public final class Midi23D implements DoneListener {
 			System.out.println("Done.");
 
 //			debugMusic(debugFreqs, songDuration, printer.getMotorsCount());
-		} catch (IOException e) {
-			// TODO Auto-generated catch block
+		} catch (IOException | RuntimeException e) {
+			error = e;
 			e.printStackTrace();
 		}
 	}
